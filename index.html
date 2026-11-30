@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수업 중 외출 기록</title>
+<style>
+  body { font-family: "Malgun Gothic", "Noto Sans KR", sans-serif; margin: 0; background: #eef3f1; color: #1e2a2a; }
+  main { max-width: 1240px; margin: 0 auto; padding: 10px 14px; }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  .wrap { display: grid; grid-template-columns: minmax(360px, 5fr) 6fr; gap: 12px; align-items: start; }
+  .card { background: #fff; border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .hide { display: none; }
+  .small { font-size: 15px; color: #556; }
+  button { font-family: inherit; cursor: pointer; border: 0; border-radius: 10px; }
+  button:disabled { cursor: default; }
+  /* 시간표 */
+  table.tt { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
+  .tt th { font-size: 18px; padding: 4px; border-radius: 8px; }
+  .tt th.today { background: #1f6f5c; color: #fff; }
+  .tt td.per { font-size: 16px; font-weight: 700; text-align: center; width: 44px; }
+  .tt td button { width: 100%; font-size: 22px; font-weight: 700; padding: 12px 0; background: #dfeee9; color: #1e2a2a; }
+  .tt td button:disabled { background: #f0f0f0; color: #bbb; }
+  .tt td button.sel { background: #1f6f5c; color: #fff; outline: 4px solid #f2a03d; }
+  /* 탭 */
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tabs button { flex: 1; font-size: 22px; padding: 12px; background: #cfd8d5; color: #1e2a2a; }
+  .tabs button.on { background: #1f6f5c; color: #fff; }
+  .tabs button.print { background: #f2a03d; }
+  #now { font-size: 22px; font-weight: 700; min-height: 30px; margin-bottom: 8px; }
+  .nums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .nums button { font-size: 24px; font-weight: 700; padding: 7px 0; background: #e8eef0; color: #1e2a2a; }
+  .nums button.sel { background: #1f6f5c; color: #fff; outline: 3px solid #f2a03d; }
+  .nums button.has { background: #fbe3b8; }
+  .nums button.has.sel { background: #1f6f5c; }
+  .reasons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .reasons button { font-size: 24px; font-weight: 700; padding: 12px 0; background: #f2a03d; color: #1e2a2a; }
+  .etc { display: flex; gap: 8px; margin-top: 8px; }
+  .etc input { flex: 1; font-size: 22px; padding: 8px; border: 2px solid #9aa; border-radius: 8px; box-sizing: border-box; min-width: 0; }
+  .etc button { font-size: 22px; padding: 8px 18px; background: #1f6f5c; color: #fff; }
+  #msg { font-size: 18px; min-height: 26px; margin-top: 8px; }
+  #sum { font-size: 20px; line-height: 1.6; white-space: pre-wrap; max-height: 120px; overflow: auto; margin: 6px 0 0; }
+  .undo { font-size: 16px; padding: 6px 12px; background: #e4e4e4; color: #1e2a2a; float: right; }
+
+  /* ===== 영수증: 화면에서는 미리보기, 인쇄할 때는 이것만 나옴 (고치지 않기) ===== */
+  #receipt { width: 72mm; box-sizing: border-box; margin: 0 auto 24px; padding: 3mm; background: #fff; color: #000; border: 1px dashed #aaa; }
+  #receipt:empty { display: none; }
+  #receipt .title { text-align: center; font-size: 22px; font-weight: 700; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+  #receipt .line { font-size: 15px; line-height: 1.5; word-break: keep-all; }
+  #receipt .big { text-align: center; font-size: 40px; font-weight: 800; margin: 10px 0; }
+  #receipt .date { text-align: center; font-size: 12px; margin-top: 8px; }
+  @page { margin: 0; }
+  @media print {
+    body { background: #fff; }
+    body > *:not(#receipt) { display: none !important; }
+    #receipt { margin: 0; border: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>수업 중 외출 기록</h1>
+  <div class="wrap">
+    <div class="card">
+      <b style="font-size:20px">시간표</b> <span class="small">수업 중인 시간을 누르세요</span>
+      <table class="tt" id="tt"></table>
+    </div>
+    <div>
+      <div class="tabs">
+        <button id="tabRec" class="on">기록</button>
+        <button id="tabPrint" class="print">프린트</button>
+      </div>
+      <div class="card" id="recPane">
+        <div id="now"></div>
+        <div class="nums" id="nums"></div>
+        <div class="reasons" id="reasons"></div>
+        <div class="etc hide" id="etc">
+          <input id="memo" maxlength="15" placeholder="기타 사유 (짧게) 쓰고 Enter">
+          <button id="memoBtn">기록</button>
+        </div>
+        <div id="msg"></div>
+      </div>
+      <div class="card">
+        <b style="font-size:20px">누적 현황</b> <span class="small" id="sumCls"></span>
+        <button class="undo" id="undoBtn">방금 기록 취소</button>
+        <pre id="sum"></pre>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="receipt"></div>
+
+<script>
+// ============================================================
+//  공통 도구 (그대로 두고 불러 쓰기)
+// ============================================================
+const APP = "outing-log";          // ★ 내 앱 이름(영문). 바꾸면 랭킹이 새로 시작됨
+
+// 영수증 인쇄: printReceipt({ title: "제목", lines: ["줄1", "줄2"], big: "크게" })
+function printReceipt(data) {
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  const when = d.getFullYear() + "." + two(d.getMonth() + 1) + "." + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
+  let html = "";
+  if (data.title) html += '<div class="title">' + esc(data.title) + "</div>";
+  (data.lines || []).forEach((t) => (html += '<div class="line">' + esc(t) + "</div>"));
+  if (data.big) html += '<div class="big">' + esc(data.big) + "</div>";
+  html += '<div class="date">' + when + "</div>";
+  document.getElementById("receipt").innerHTML = html;
+  window.print();
+}
+
+// 서버: 기록 저장 → { ok, rank, total }   (서버가 없으면 { ok: false })
+async function saveRecord(name, score, data) {
+  try {
+    const r = await fetch("/api/records", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ app: APP, name, score, data }) });
+    return await r.json();
+  } catch (e) { return { ok: false, error: "서버 없음" }; }
+}
+// 서버: 랭킹 → [{ name, score, data, at }, ...]   order = "desc" 높은 점수순 · "asc" 낮은 점수순 · "new" 최신순
+async function getRanking(limit = 10, order = "desc") {
+  try {
+    const r = await fetch("/api/records?app=" + encodeURIComponent(APP) + "&limit=" + limit + "&order=" + order);
+    const j = await r.json();
+    return j.ok ? j.list : null;
+  } catch (e) { return null; }
+}
+// 서버: 방 상태 (동시 게임 · 대결) — setRoom("1모둠", { ... }) / getRoom("1모둠") → 저장한 것 또는 null
+async function setRoom(room, data) {
+  try {
+    const r = await fetch("/api/room", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ app: APP, room, data }) });
+    return await r.json();
+  } catch (e) { return { ok: false, error: "서버 없음" }; }
+}
+async function getRoom(room) {
+  try {
+    const r = await fetch("/api/room?app=" + encodeURIComponent(APP) + "&room=" + encodeURIComponent(room));
+    const j = await r.json();
+    return j.ok ? j.data : null;
+  } catch (e) { return null; }
+}
+
+// ============================================================
+//  여기부터 내 앱
+// ============================================================
+// ★ 시간표: 교시(줄) × 요일(칸). 수업 들어가는 반 이름을 쓰고, 수업이 없으면 "" 로 두기
+const DAYS = ["월", "화", "수", "목", "금"];
+const TIMETABLE = [
+  //  월     화     수     목     금
+  ["3-1", "3-2", "3-1", "3-3", "3-2"],   // 1교시
+  ["3-2", "3-3", "",    "3-1", "3-3"],   // 2교시
+  ["3-3", "",    "3-2", "3-2", "3-1"],   // 3교시
+  ["",    "3-1", "3-3", "",    "3-2"],   // 4교시
+  ["3-1", "3-2", "3-1", "3-3", ""],      // 5교시
+  ["3-2", "3-3", "",    "3-1", "3-3"],   // 6교시
+];
+const STUDENTS = 30;                                  // 학생 번호 1 ~ 30
+const REASONS = ["보건실", "화장실", "교무실", "기타"]; // 사유 (마지막 "기타"만 직접 쓰기 칸이 열림)
+const ETC = "기타";
+
+const $ = (id) => document.getElementById(id);
+let cls = "", cell = "", num = 0, data = { s: {} }, busy = false;
+
+function today() { const d = new Date(), t = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "." + t(d.getMonth() + 1) + "." + t(d.getDate()) + "."; }
+function say(t) { $("msg").textContent = t; }
+function localGet(c) { try { return JSON.parse(localStorage.getItem(APP + ":" + c)); } catch (e) { return null; } }
+function localSet(c, d) { try { localStorage.setItem(APP + ":" + c, JSON.stringify(d)); } catch (e) {} }
+async function load(c) { return (await getRoom(c)) || localGet(c) || { s: {} }; }   // 서버 우선, 없으면 이 노트북에 저장된 것
+
+function buildTimetable() {
+  const dow = new Date().getDay();
+  let h = "<tr><td></td>" + DAYS.map((d, i) => '<th class="' + (i + 1 === dow ? "today" : "") + '">' + d + "</th>").join("") + "</tr>";
+  TIMETABLE.forEach((row, p) => {
+    h += '<tr><td class="per">' + (p + 1) + "</td>";
+    DAYS.forEach((d, i) => { const c = row[i] || ""; h += '<td><button data-k="' + p + "-" + i + '" data-c="' + c + '"' + (c ? "" : " disabled") + ">" + (c || "-") + "</button></td>"; });
+    h += "</tr>";
+  });
+  $("tt").innerHTML = h;
+  $("tt").querySelectorAll("button").forEach((b) => (b.onclick = () => pickCell(b.dataset.k, b.dataset.c)));
+}
+
+function buildButtons() {
+  for (let i = 1; i <= STUDENTS; i++) {
+    const b = document.createElement("button");
+    b.textContent = i; b.dataset.n = i; b.onclick = () => pickNum(i);
+    $("nums").appendChild(b);
+  }
+  REASONS.forEach((r) => {
+    const b = document.createElement("button");
+    b.textContent = r; b.onclick = () => pickReason(r);
+    $("reasons").appendChild(b);
+  });
+}
+
+function refreshNow() {
+  $("now").textContent = (cls ? cls + "반" : "시간표에서 수업 시간을 누르세요") + (num ? " · " + num + "번" : "");
+  $("nums").querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("sel", Number(b.dataset.n) === num);
+    b.classList.toggle("has", !!data.s[b.dataset.n]);
+  });
+  $("tt").querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b.dataset.k === cell));
+}
+
+// 한 학생의 한 줄: "10번 교무실 2회, 기타 1회(화가나서 뛰어나감)"
+function lineOf(n, rec) {
+  const parts = [];
+  REASONS.forEach((r) => {
+    if (r === ETC) {
+      const m = rec[ETC] || [];
+      if (m.length) { const memos = m.filter((x) => x); parts.push(ETC + " " + m.length + "회" + (memos.length ? "(" + memos.join(", ") + ")" : "")); }
+    } else if (rec[r]) parts.push(r + " " + rec[r] + "회");
+  });
+  return parts.length ? n + "번 " + parts.join(", ") : null;
+}
+function linesOf(d) {
+  return Object.keys(d.s).map(Number).sort((a, b) => a - b).map((n) => lineOf(n, d.s[n])).filter((x) => x);
+}
+function refreshSum() {
+  $("sumCls").textContent = cls ? "(" + cls + "반)" : "";
+  const L = linesOf(data);
+  $("sum").textContent = cls ? (L.length ? L.join("\n") : "아직 기록이 없어요") : "";
+}
+
+async function pickCell(k, c) {
+  cell = k; cls = c; num = 0; say(""); $("etc").classList.add("hide");
+  data = await load(c); refreshNow(); refreshSum();
+}
+function pickNum(i) { if (!cls) return say("먼저 시간표에서 수업 시간을 누르세요"); num = i; say(""); refreshNow(); }
+function pickReason(r) {
+  if (!cls) return say("먼저 시간표에서 수업 시간을 누르세요");
+  if (!num) return say("먼저 학생 번호를 누르세요");
+  if (r === ETC) { $("etc").classList.remove("hide"); $("memo").focus(); return; }
+  record(r, "");
+}
+
+async function record(r, memo) {
+  if (busy) return; busy = true;
+  const n = num, c = cls;
+  const d = await load(c);                         // 저장 직전에 최신본을 읽어 다른 기기 기록과 합치기
+  const rec = d.s[n] || (d.s[n] = {});
+  if (r === ETC) (rec[ETC] = rec[ETC] || []).push(memo); else rec[r] = (rec[r] || 0) + 1;
+  d.last = { n, r, memo };
+  localSet(c, d);
+  const res = await setRoom(c, d);
+  busy = false;
+  if (c === cls) { data = d; num = 0; $("memo").value = ""; $("etc").classList.add("hide"); refreshNow(); refreshSum(); }
+  const cnt = r === ETC ? d.s[n][ETC].length : d.s[n][r];
+  say(n + "번 " + r + " 기록됨 (누적 " + cnt + "회)" + (res.ok ? "" : " — 서버 저장 실패, 이 노트북에만 저장됨"));
+}
+
+async function undo() {
+  if (!cls) return;
+  const d = await load(cls);
+  if (!d.last) return say("취소할 기록이 없어요");
+  const { n, r } = d.last, rec = d.s[n];
+  if (rec) {
+    if (r === ETC) (rec[ETC] || []).pop(); else rec[r] = Math.max(0, (rec[r] || 1) - 1);
+    if (!lineOf(n, rec)) delete d.s[n];
+  }
+  delete d.last;
+  localSet(cls, d);
+  const res = await setRoom(cls, d);
+  data = d; refreshNow(); refreshSum();
+  say(n + "번 " + r + " 기록을 취소했어요" + (res.ok ? "" : " — 서버 저장 실패"));
+}
+
+async function printAll() {
+  if (!cls) return say("먼저 시간표에서 수업 시간을 누르세요");
+  data = await load(cls); refreshNow(); refreshSum();
+  const L = linesOf(data);
+  printReceipt({ title: today() + " " + cls, lines: L.length ? L : ["기록 없음"] });
+}
+
+$("memo").addEventListener("keydown", (e) => { if (e.key === "Enter") record(ETC, $("memo").value.trim()); });
+$("memoBtn").onclick = () => record(ETC, $("memo").value.trim());
+$("undoBtn").onclick = undo;
+$("tabPrint").onclick = printAll;
+$("tabRec").onclick = () => { $("recPane").classList.remove("hide"); };
+buildTimetable(); buildButtons(); refreshNow(); refreshSum();
+setInterval(async () => { if (cls && !busy) { data = await load(cls); refreshNow(); refreshSum(); } }, 5000);   // 다른 기기 기록도 5초마다 반영
+</script>
+</body>
+</html>
