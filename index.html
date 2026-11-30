@@ -7,7 +7,11 @@
 <style>
   body { font-family: "Malgun Gothic", "Noto Sans KR", sans-serif; margin: 0; background: #eef3f1; color: #1e2a2a; }
   main { max-width: 1240px; margin: 0 auto; padding: 10px 14px; }
-  h1 { font-size: 26px; margin: 0 0 8px; }
+  h1 { font-size: 26px; margin: 0; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .dl { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .dl input { width: 120px; font-size: 24px; padding: 4px 8px; border: 2px solid #9aa; border-radius: 8px; text-align: center; letter-spacing: 2px; }
+  .dl input.bad { border-color: #d33; background: #fde8e8; }
   .wrap { display: grid; grid-template-columns: minmax(360px, 5fr) 6fr; gap: 12px; align-items: start; }
   .card { background: #fff; border-radius: 14px; padding: 12px; margin-bottom: 12px; }
   .hide { display: none; }
@@ -59,7 +63,12 @@
 </head>
 <body>
 <main>
-  <h1>수업 중 외출 기록</h1>
+  <div class="top">
+    <h1>수업 중 외출 기록</h1>
+    <label class="dl" for="ymd">출력 날짜 (6자리)
+      <input id="ymd" maxlength="6" inputmode="numeric" placeholder="261130">
+    </label>
+  </div>
   <div class="wrap">
     <div class="card">
       <b style="font-size:20px">시간표</b> <span class="small">수업 중인 시간을 누르세요</span>
@@ -162,7 +171,16 @@ const ETC = "기타";
 const $ = (id) => document.getElementById(id);
 let cls = "", cell = "", num = 0, data = { s: {} }, busy = false;
 
-function today() { const d = new Date(), t = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "." + t(d.getMonth() + 1) + "." + t(d.getDate()) + "."; }
+// 출력 날짜: 위 칸에 6자리(예 261130 = 2026년 11월 30일)로 쓰기. 처음엔 오늘 날짜가 들어가 있음
+function todayYmd() { const d = new Date(), t = (n) => String(n).padStart(2, "0"); return t(d.getFullYear() % 100) + t(d.getMonth() + 1) + t(d.getDate()); }
+function printDate() {
+  const v = $("ymd").value.trim();
+  if (!/^\d{6}$/.test(v)) return null;
+  const y = 2000 + Number(v.slice(0, 2)), m = Number(v.slice(2, 4)), d = Number(v.slice(4, 6));
+  const dt = new Date(y, m - 1, d);
+  if (dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;   // 없는 날짜(예 261332) 막기
+  return y + "." + v.slice(2, 4) + "." + v.slice(4, 6) + ".";
+}
 function say(t) { $("msg").textContent = t; }
 function localGet(c) { try { return JSON.parse(localStorage.getItem(APP + ":" + c)); } catch (e) { return null; } }
 function localSet(c, d) { try { localStorage.setItem(APP + ":" + c, JSON.stringify(d)); } catch (e) {} }
@@ -268,10 +286,14 @@ async function undo() {
 async function printAll() {
   if (!cls) return say("먼저 시간표에서 수업 시간을 누르세요");
   data = await load(cls); refreshNow(); refreshSum();
+  const day = printDate();
+  if (!day) { $("ymd").classList.add("bad"); $("ymd").focus(); return say("출력 날짜를 6자리로 바르게 쓰세요 (예 261130)"); }
   const L = linesOf(data);
-  printReceipt({ title: today() + " " + cls, lines: L.length ? L : ["기록 없음"] });
+  printReceipt({ title: day + " " + cls, lines: L.length ? L : ["기록 없음"] });
 }
 
+$("ymd").value = todayYmd();
+$("ymd").addEventListener("input", () => { $("ymd").value = $("ymd").value.replace(/\D/g, ""); $("ymd").classList.toggle("bad", !printDate()); });
 $("memo").addEventListener("keydown", (e) => { if (e.key === "Enter") record(ETC, $("memo").value.trim()); });
 $("memoBtn").onclick = () => record(ETC, $("memo").value.trim());
 $("undoBtn").onclick = undo;
